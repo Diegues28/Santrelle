@@ -72,7 +72,16 @@
   if(!row||!canEdit(row)){alert('Você não tem permissão para alterar esta etapa.');return null}
   return row;
  }
- function saveRow(row){save();render()}
+ function saveRow(row){
+  // Ao editar uma célula, manter a posição horizontal da planilha.
+  const sections=Array.from(document.querySelectorAll('.coord-sheet-section .coord-table-scroll'));
+  const offsets=sections.map(node=>node.scrollLeft);
+  const vertical=window.scrollY;
+  save();render();
+  Array.from(document.querySelectorAll('.coord-sheet-section .coord-table-scroll'))
+   .forEach((node,index)=>{node.scrollLeft=offsets[index]||0});
+  if(typeof window.scrollTo==='function'&&Number.isFinite(vertical))window.scrollTo(0,vertical);
+ }
  window.coordinationFilter=function(field,value){filters[field]=String(value||'');render()};
  window.coordinationChange=function(id,index,field,value){
   const row=editable(id,index);if(!row)return;
