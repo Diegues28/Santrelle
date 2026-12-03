@@ -1,7 +1,7 @@
 /* Santrelle | Coordenação de projetos integrada ao cadastro central. */
 (()=>{
  const WORKFLOWS={
-  'levantamento':['Início digitalização','Término digitalização','Revisão','Correção','Conclusão'],
+  'levantamento':['Início digitalização','Término digitalização','Fotos do levantamento','Revisão','Correção','Conclusão'],
   'estudo preliminar':['Início criação/modelagem','Término criação/modelagem','Conferência modelagem','Início render','Conclusão render','Revisão render','Conclusão da apresentação','Apresentação'],
   'anteprojeto':['Detalhamentos e especificações','Revisão de plantas pela coordenadora','Envio para a loja','Correção dos orçamentos','Preenchimento da planilha','Revisão da planilha pela coordenação','Alteração geral dos orçamentos','Planilha finalizada e apresentação pronta','Revisão final da coordenação','Apresentação','Visita às lojas'],
   'projeto executivo':['Início da etapa','Análise interna','Início da compatibilização da marcenaria','Conclusão da compatibilização da marcenaria','Análise interna final','Conclusão','Apresentação','Início da revisão após apresentação','Término da revisão após apresentação'],
@@ -13,7 +13,7 @@
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
  const isoDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?String(v):'';
  const formatDate=v=>isoDate(v)?String(v).split('-').reverse().join('/'):'—';
- let filters={search:'',owner:'',status:'',stage:''},expanded=new Set();
+ let filters={search:'',owner:'',status:'',stage:''};
  const isAdmin=()=>window.santrelleIsAdmin===true;
  function myOwner(){
   return String(window.santrelleCalendarOwnName?.()||'');
@@ -107,7 +107,11 @@
   const info=record(row);
   info.milestones=info.milestones||{};
   const current=info.milestones[milestone]||{};
-  if(field==='date'){
+  if(field==='value'){
+   current.value=String(value||'').slice(0,240);
+   // O valor livre permite registrar datas, nomes e ocorrências como na planilha.
+   // Os campos date/done de versões anteriores permanecem preservados.
+  }else if(field==='date'){
    if(value&&!isoDate(value))return;
    current.date=value;
   }else if(field==='done'){current.done=!!value}
@@ -124,30 +128,116 @@
   setProjectSubOwner(row.project.id,index,subindex,owner);
  };
  window.coordinationOpenProject=function(id){openProject(id)};
- function detail(row){
-  const id=row.project.id,index=row.i,disabled=!canEdit(row),st=row.data.milestones||{};
-  const milestoneHtml=row.workflow.length?row.workflow.map(name=>{
-    const item=st[name]||{};
-    return '<div class="coord-milestone"><label class="coord-checkbox"><input type="checkbox" '+(item.done?'checked ':'')+
-     'onchange="coordinationMilestone('+id+','+index+','+JSON.stringify(name).replace(/"/g,'&quot;')+',this.checked,\'done\')" '+(disabled?'disabled':'')+'><span>'+esc(name)+'</span></label>'+
-     '<input aria-label="Data de '+esc(name)+'" type="date" value="'+esc(item.date||'')+
-     '" onchange="coordinationMilestone('+id+','+index+','+JSON.stringify(name).replace(/"/g,'&quot;')+',this.value,\'date\')" '+(disabled?'disabled':'')+'></div>';
-   }).join(''):'<p class="muted">Adicione subetapas na ficha do projeto para acompanhá-las aqui.</p>';
-  const subOwners=row.subs.length?'<div class="coord-subowners"><strong>Responsáveis por subetapa</strong>'+
-   row.subs.map((sub,j)=>{
-     const owner=projectSubOwner(row.project,index,j);
-     return '<label><span>'+esc(sub.name)+'</span><select onchange="coordinationSetSubOwner('+id+','+index+','+j+',this.value)" '+(disabled?'disabled':'')+'>'+
-      opt('Não definido','Selecionar funcionário',owner)+employees.map(e=>opt(e.name,e.name,owner)).join('')+'</select></label>';
-   }).join('')+'</div>':'';
-  return '<tr class="coord-details"><td colspan="11"><div class="coord-details-content"><div><h4>Atividades da etapa</h4>'+milestoneHtml+'</div>'+
-   '<div class="coord-side"><h4>Acompanhamento</h4>'+
-   '<label>Período em que estará trabalhando <input maxlength="150" value="'+esc(row.data.workPeriod||'')+'" onchange="coordinationChange('+id+','+index+',\'workPeriod\',this.value)" '+(disabled?'disabled':'')+' placeholder="Ex.: semana de 06/12"></label>'+
-   '<label>Observações <textarea maxlength="1500" rows="4" onchange="coordinationChange('+id+','+index+',\'notes\',this.value)" '+(disabled?'disabled':'')+'>'+esc(row.data.notes||'')+'</textarea></label>'+
-   subOwners+'<p class="muted">As datas das atividades e observações ficam vinculadas a esta etapa do projeto e são sincronizadas pelo Supabase.</p></div></div></td></tr>';
+ // Cada etapa tem seu próprio cabeçalho horizontal, como na planilha enviada.
+ const LABELS={
+  'levantamento':{
+   'Início digitalização':'DATA INÍCIO DIGITALIZAÇÃO',
+   'Término digitalização':'DATA TÉRMINO DIGITALIZAÇÃO',
+   'Fotos do levantamento':'FOTOS DO LEVANTAMENTO',
+   'Revisão':'DATA REVISÃO',
+   'Correção':'DATA CORREÇÃO',
+   'Conclusão':'DATA CONCLUSÃO'
+  },
+  'estudo preliminar':{
+   'Início criação/modelagem':'DATA INÍCIO CRIAÇÃO/MODELAGEM',
+   'Término criação/modelagem':'DATA TÉRMINO CRIAÇÃO/MODELAGEM',
+   'Conferência modelagem':'CONFERÊNCIA MODELAGEM',
+   'Início render':'DATA INÍCIO RENDER',
+   'Conclusão render':'DATA CONCLUSÃO RENDER',
+   'Revisão render':'DATA REVISÃO RENDER',
+   'Conclusão da apresentação':'DATA CONCLUSÃO DA APRESENTAÇÃO',
+   'Apresentação':'DATA APRESENTAÇÃO'
+  },
+  'anteprojeto':{
+   'Detalhamentos e especificações':'DETALHAMENTOS / ESPECIFICAÇÕES',
+   'Revisão de plantas pela coordenadora':'REVISÃO PLANTAS COORDENADORA',
+   'Envio para a loja':'ENVIO PARA A LOJA',
+   'Correção dos orçamentos':'CORREÇÃO DOS ORÇAMENTOS RECEBIDOS E ORGANIZAÇÃO',
+   'Preenchimento da planilha':'PREENCHIMENTO PLANILHA',
+   'Revisão da planilha pela coordenação':'REVISÃO PLANILHA COORD.',
+   'Alteração geral dos orçamentos':'ALTERAÇÃO ORÇAMENTOS GERAL',
+   'Planilha finalizada e apresentação pronta':'PLANILHA FINALIZADA + APRESENTAÇÃO PRONTA',
+   'Revisão final da coordenação':'REVISÃO FINAL COORD.',
+   'Apresentação':'APRESENTAÇÃO',
+   'Visita às lojas':'VISITA LOJAS'
+  },
+  'projeto executivo':{
+   'Início da etapa':'DATA DE INÍCIO',
+   'Análise interna':'ANÁLISE INTERNA',
+   'Início da compatibilização da marcenaria':'INÍCIO COMPATIBILIZAÇÃO MARCENARIA',
+   'Conclusão da compatibilização da marcenaria':'DATA CONCLUSÃO COMPATIBILIZAÇÃO MARCENARIA',
+   'Análise interna final':'ANÁLISE INTERNA FINAL',
+   'Conclusão':'DATA CONCLUSÃO',
+   'Apresentação':'DATA APRESENTAÇÃO',
+   'Início da revisão após apresentação':'DATA INÍCIO REVISÃO APÓS APRESENTAÇÃO',
+   'Término da revisão após apresentação':'DATA TÉRMINO REVISÃO APÓS APRESENTAÇÃO'
+  },
+  'planejamento de obra':{
+   'Início':'DATA DE INÍCIO',
+   'Análise interna de cronogramas':'ANÁLISE INTERNA — CRONOGRAMAS',
+   'Conclusão':'DATA CONCLUSÃO'
+  },
+  'caderno final':{
+   'Início':'DATA DE INÍCIO',
+   'Análise interna':'ANÁLISE INTERNA',
+   'Conclusão':'DATA CONCLUSÃO'
+  }
+ };
+ const SECTION_ORDER=['briefing','levantamento','estudo preliminar','anteprojeto','projeto executivo','planejamento de obra','caderno final'];
+ const ownerName=row=>row.owners.length?row.owners.join(' / '):'Não definido';
+ function rowMarkup(row){
+  const id=row.project.id,index=row.i,disabled=!canEdit(row);
+  const attr=disabled?' disabled':'';
+  const onchange=(field)=>'coordinationChange('+id+','+index+','+JSON.stringify(field).replace(/"/g,'&quot;')+',this.value)';
+  const input=(field,val,type='text',extra='')=>'<input type="'+type+'" '+extra+' value="'+esc(val??'')+'" onchange="'+onchange(field)+'"'+attr+'>';
+  const milestones=row.data.milestones||{};
+  const detailCells=row.workflow.map(name=>{
+   const record=milestones[name]||{};
+   const value=record.value!==undefined?record.value:
+    record.date?formatDate(record.date):record.done?'CONCLUÍDO':'';
+   return '<td class="coord-activity-cell"><input type="text" maxlength="240" title="'+esc(name)+
+    '" aria-label="'+esc(name)+' — '+esc(row.project.name)+'" value="'+esc(value)+
+    '" placeholder="—" onchange="coordinationMilestone('+id+','+index+','+
+    JSON.stringify(name).replace(/"/g,'&quot;')+',this.value,\'value\')"'+attr+'></td>';
+  }).join('');
+  const team=row.subs.length?
+   '<div class="coord-team-text">'+esc(ownerName(row))+
+    (isAdmin()?'<button type="button" class="coord-team-edit" title="Editar responsáveis no projeto" onclick="coordinationOpenProject('+id+')">Editar</button>':'')+'</div>':
+   esc(ownerName(row));
+  const status='<select aria-label="Situação da etapa" class="coord-status" onchange="'+onchange('status')+'"'+attr+'>'+
+   STATUS.map(o=>opt(o,o,row.status)).join('')+'</select>';
+  return '<tr class="coord-project-row">'+
+   '<td class="coord-fixed-col coord-col-stage"><strong>'+esc(row.stage.name)+'</strong></td>'+
+   '<td class="coord-fixed-col coord-col-team">'+team+'</td>'+
+   '<td class="coord-fixed-col coord-col-client"><button class="coord-project" title="Abrir projeto" onclick="coordinationOpenProject('+id+')">'+esc(row.project.client||row.project.name)+'</button></td>'+
+   '<td class="coord-general-cell">'+esc(row.contractual?row.contractual+' dias úteis':'—')+'</td>'+
+   '<td class="coord-general-cell">'+input('considered',row.considered,'number','min="1" aria-label="Prazo considerado em dias úteis"')+'</td>'+
+   '<td class="coord-general-cell">'+input('workPeriod',row.data.workPeriod||'','text','maxlength="150" placeholder="Período de trabalho"')+'</td>'+
+   '<td class="coord-general-cell">'+input('periodStart',row.start,'date')+'</td>'+
+   '<td class="coord-general-cell">'+input('periodEnd',row.end,'date')+'</td>'+
+   detailCells+
+   '<td class="coord-notes-cell"><textarea aria-label="Observações" maxlength="1500" rows="2" placeholder="Observações" onchange="'+onchange('notes')+'"'+attr+'>'+esc(row.data.notes||'')+'</textarea></td>'+
+   '<td class="coord-status-cell">'+status+'</td></tr>';
+ }
+ function sectionMarkup(name,items){
+  if(!items.length)return '';
+  const sample=items[0], keys=sample.workflow;
+  const headers=['ETAPA','EQUIPE','CLIENTE','PRAZO DE CONTRATO','PRAZO CONSIDERADO','ETAPA / PERÍODO QUE ESTARÁ TRABALHANDO','DATA DE INÍCIO','DATA TÉRMINO'];
+  const labelGroup=LABELS[norm(name)]||{};
+  const activityHeaders=keys.map(key=>labelGroup[key]||key.toLocaleUpperCase('pt-BR'));
+  const headerMarkup=headers.concat(activityHeaders,['OBSERVAÇÃO','STATUS'])
+   .map((h,i)=>'<th class="'+(i<3?'coord-fixed-col coord-head-fixed coord-col-'+['stage','team','client'][i]:'')+
+    '" scope="col">'+esc(h)+'</th>').join('');
+  return '<section class="coord-sheet-section">'+
+   '<div class="coord-section-top"><h3>'+esc(name.toLocaleUpperCase('pt-BR'))+'</h3>'+
+   '<span>'+items.length+' '+(items.length===1?'projeto':'projetos')+'</span></div>'+
+   '<div class="coord-table-scroll" role="region" aria-label="Planilha de '+esc(name)+'" tabindex="0">'+
+   '<table class="coord-table coord-fullsheet"><thead><tr>'+headerMarkup+'</tr></thead>'+
+   '<tbody>'+items.map(rowMarkup).join('')+'</tbody></table></div></section>';
  }
  window.renderProjectCoordination=function(){
   const rows=filtered(),all=projectRows();
-  const stages=[...new Set(all.map(r=>r.stage.name))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const stages=[...new Set(all.map(r=>r.stage.name))];
   const owners=[...new Set(all.flatMap(r=>r.owners))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
   const pending=rows.filter(r=>r.status!=='Tarefa concluída').length;
@@ -158,32 +248,18 @@
    (isAdmin()?'<label>Equipe<select onchange="coordinationFilter(\'owner\',this.value)">'+opt('','Todos',filters.owner)+owners.map(o=>opt(o,o,filters.owner)).join('')+'</select></label>':'')+
    '<label>Etapa<select onchange="coordinationFilter(\'stage\',this.value)">'+opt('','Todas',filters.stage)+stages.map(o=>opt(o,o,filters.stage)).join('')+'</select></label>'+
    '<label>Situação<select onchange="coordinationFilter(\'status\',this.value)">'+opt('','Todas',filters.status)+STATUS.map(o=>opt(o,o,filters.status)).join('')+'</select></label></div>';
-  const table='<div class="coord-table-scroll"><table class="coord-table"><thead><tr>'+
-   '<th>Etapa</th><th>Equipe</th><th>Cliente / projeto</th><th>Prazo contrato</th><th>Prazo considerado</th><th>Período de trabalho</th><th>Data início</th><th>Data término</th><th>Observações</th><th>Situação</th><th>Atividades</th>'+
-   '</tr></thead><tbody>'+rows.map(row=>{
-    const id=row.project.id,index=row.i,disabled=!canEdit(row);
-    const expandedNow=expanded.has(String(id)+'|'+String(index));
-    const input=(field,val,type='text',extra='')=>'<input type="'+type+'" '+extra+' value="'+esc(val||'')+'" onchange="coordinationChange('+id+','+index+',\''+field+'\',this.value)" '+(disabled?'disabled':'')+'>';
-    const status='<select class="coord-status" onchange="coordinationChange('+id+','+index+',\'status\',this.value)" '+(disabled?'disabled':'')+'>'+
-      STATUS.map(o=>opt(o,o,row.status)).join('')+'</select>';
-    const visibleOwner=row.owners.length?row.owners.join(', '):'Não definido';
-    return '<tr><td><strong>'+esc(row.stage.name)+'</strong></td>'+
-     '<td>'+esc(visibleOwner)+'</td>'+
-     '<td><button class="coord-project" title="Abrir projeto" onclick="coordinationOpenProject('+id+')">'+esc(row.project.client||row.project.name)+'</button></td>'+
-     '<td>'+esc(row.contractual?row.contractual+' dias úteis':'—')+'</td>'+
-     '<td>'+input('considered',row.considered,'number','min="1" aria-label="Prazo considerado em dias úteis"')+'</td>'+
-     '<td><span class="coord-short">'+esc(row.data.workPeriod||'—')+'</span></td>'+
-     '<td>'+input('periodStart',row.start,'date')+'</td>'+
-     '<td>'+input('periodEnd',row.end,'date')+'</td>'+
-     '<td><span class="coord-short">'+esc(row.data.notes||'—')+'</span></td>'+
-     '<td>'+status+'</td>'+
-     '<td><button class="secondary" onclick="coordinationExpand('+id+','+index+')">'+(expandedNow?'Fechar':'Detalhar')+'</button></td></tr>'+
-     (expandedNow?detail(row):'');
-   }).join('')+'</tbody></table></div>';
-  const intro='<section class="panel"><div class="coord-top"><div><h3 style="margin:0">Coordenação de Projetos</h3>'+
-   '<p class="muted">Visão da produção do escritório baseada na planilha de coordenação. Dados ligados à ficha, responsáveis e prazos de cada projeto; sem duplicar cadastros.</p></div></div>'+
-   cards+filtersHtml+(rows.length?table:'<p class="muted">Nenhuma etapa encontrada para estes filtros. Verifique os responsáveis nas subetapas dos projetos.</p>')+
-   '<p class="muted" style="margin-top:14px">As datas de trabalho específicas e os marcos de conferência são independentes dos prazos contratuais. Para alterar o cronograma oficial, abra o projeto.</p></section>';
-  el.innerHTML=intro;
+  const groups=new Map();
+  for(const row of rows){
+   const key=norm(row.stage.name);
+   if(!groups.has(key))groups.set(key,{name:row.stage.name,rows:[]});
+   groups.get(key).rows.push(row);
+  }
+  const order=stage=>{const pos=SECTION_ORDER.indexOf(stage);return pos<0?SECTION_ORDER.length:pos};
+  const sections=[...groups.entries()].sort((a,b)=>order(a[0])-order(b[0])||a[1].name.localeCompare(b[1].name,'pt-BR'))
+   .map(([,group])=>sectionMarkup(group.name,group.rows)).join('');
+  el.innerHTML='<section class="panel coord-spreadsheet-panel"><h3 style="margin:0 0 7px">Coordenação de Projetos</h3>'+
+   '<p class="muted">Planilha do escritório dentro da Santrelle: cada etapa tem suas próprias colunas de atividades, preenchíveis diretamente na grade. Deslize horizontalmente para ver todas.</p>'+
+   cards+filtersHtml+(sections||'<p class="muted">Nenhum projeto encontrado para os filtros escolhidos.</p>')+
+   '<p class="muted" style="margin-top:14px">Datas, observações e atividades são salvas no projeto e sincronizadas pelo Supabase. Os prazos oficiais do contrato continuam vinculados à ficha do cliente.</p></section>';
  };
 })();
