@@ -216,6 +216,7 @@
    '<td class="coord-fixed-col coord-col-client"><button class="coord-project" title="Abrir projeto" onclick="coordinationOpenProject('+id+')">'+esc(row.project.client||row.project.name)+'</button></td>'+
    '<td class="coord-general-cell">'+esc(row.contractual?row.contractual+' dias úteis':'—')+'</td>'+
    '<td class="coord-general-cell">'+input('considered',row.considered,'number','min="1" aria-label="Prazo considerado em dias úteis"')+'</td>'+
+     '<td class="coord-general-cell">'+esc(({'levantamento':'LEV','estudo preliminar':'EP','anteprojeto':'AP','projeto executivo':'EXC','planejamento de obra':'P OBRA','caderno final':'C FINAL','briefing':'BRF'})[norm(row.stage.name)]||row.stage.name)+'</td>'+
    '<td class="coord-general-cell">'+input('workPeriod',row.data.workPeriod||'','text','maxlength="150" placeholder="Período de trabalho"')+'</td>'+
    '<td class="coord-general-cell">'+input('periodStart',row.start,'date')+'</td>'+
    '<td class="coord-general-cell">'+input('periodEnd',row.end,'date')+'</td>'+
@@ -226,7 +227,7 @@
  function sectionMarkup(name,items){
   if(!items.length)return '';
   const sample=items[0], keys=sample.workflow;
-  const headers=['ETAPA','EQUIPE','CLIENTE','PRAZO DE CONTRATO','PRAZO CONSIDERADO','ETAPA / PERÍODO QUE ESTARÁ TRABALHANDO','DATA DE INÍCIO','DATA TÉRMINO'];
+  const headers=['ETAPA','EQUIPE','CLIENTE','PRAZO DE CONTRATO','PRAZO CONSIDERADO','ETAPA','PERÍODO QUE ESTARÁ TRABALHANDO','DATA DE INÍCIO','DATA TÉRMINO'];
   const labelGroup=LABELS[norm(name)]||{};
   const activityHeaders=keys.map(key=>labelGroup[key]||key.toLocaleUpperCase('pt-BR'));
   const headerMarkup=headers.concat(activityHeaders,['OBSERVAÇÃO','STATUS'])
