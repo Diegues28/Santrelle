@@ -74,11 +74,6 @@
  }
  function saveRow(row){save();render()}
  window.coordinationFilter=function(field,value){filters[field]=String(value||'');render()};
- window.coordinationExpand=function(id,index){
-  const key=String(id)+'|'+String(index);
-  if(expanded.has(key))expanded.delete(key);else expanded.add(key);
-  render();
- };
  window.coordinationChange=function(id,index,field,value){
   const row=editable(id,index);if(!row)return;
   const info=record(row);
